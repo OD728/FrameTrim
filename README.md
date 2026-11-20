@@ -1,6 +1,6 @@
 # Quiet Frame
 
-<img src="Icon.png" width="64" align="right">
+<img src="art/icon.png" width="64" align="right">
 
 **A quieter player frame**, made for WoW: Forever.
 
