@@ -9,6 +9,8 @@
 - Stays hidden after level-ups, zoning and UI themes that recolor the frame.
 - Nothing else changes: target and focus keep their names and levels.
 
+![Quiet Frame in game](art/screenshot.png)
+
 ## Install
 
 Copy this repository's files into a folder named `QuietFrame` inside
