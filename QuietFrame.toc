@@ -6,6 +6,6 @@
 ## Author: Ron
 ## X-License: MIT
 ## X-Category: Interface Enhancements
-## IconTexture: Interface\Icons\Spell_Shadow_Charm
+## IconTexture: Interface\AddOns\QuietFrame\Icon
 
 QuietFrame.lua

@@ -1,5 +1,7 @@
 # Quiet Frame
 
+<img src="Icon.png" width="64" align="right">
+
 **A quieter player frame**, made for WoW: Forever.
 
 - Hides your name and your level on the player frame, together with the round badge behind the level.
