@@ -2,7 +2,7 @@
 
 <img src="art/icon.png" width="64" align="right">
 
-**A quieter player frame**, made for WoW: Forever.
+**WoW: Forever addon:** a quieter player frame.
 
 - Hides your name and your level on the player frame, together with the round badge behind the level.
 - Hides your pet's name.
