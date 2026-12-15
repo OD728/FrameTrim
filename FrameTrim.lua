@@ -253,191 +253,314 @@ local function setOpt(k, v)
     refreshBar()
 end
 
-local function buildOptions()
-    -- The settings window (/qf): movable, Esc closes it.
-    local panel = CreateFrame("Frame", "FrameTrimOptions", UIParent, "BackdropTemplate")
-    panel:SetSize(420, 850)
-    panel:SetPoint("CENTER", 0, 40)
-    panel:SetFrameStrata("DIALOG")
-    panel:SetMovable(true)
-    panel:EnableMouse(true)
-    panel:SetClampedToScreen(true)
-    panel:RegisterForDrag("LeftButton")
-    panel:SetScript("OnDragStart", panel.StartMoving)
-    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-    panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    panel:SetBackdropColor(0.07, 0.07, 0.09, 0.96)
-    panel:SetBackdropBorderColor(0.8, 0.64, 1, 0.8)
-    panel:Hide()
-    tinsert(UISpecialFrames, "FrameTrimOptions")
-    panel:SetScript("OnHide", function() refreshBar() end)
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("|cffcca3ffFrame Trim|r")
-    local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    sub:SetPoint("LEFT", title, "RIGHT", 10, 0)
-    sub:SetText("Drag to move, Esc to close")
-    local x = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-    x:SetPoint("TOPRIGHT", 0, 0)
-    FrameTrim_Window = panel
-    local widgets, y = {}, -48
-    local function refresh() for _, w in ipairs(widgets) do w() end end
-    panel:SetScript("OnShow", function() refresh() refreshBar() end)
+-- Settings window: same look as Cooldown Skin, Warlock Flyout and the other
+-- addons (dark panel, lavender accent). /ft, the AddOns page and the minimap
+-- addon menu open it.
+local UI_FILL = { 0.05, 0.05, 0.06 }
+local UI_EDGE = { 0.30, 0.30, 0.33 }
+local UI_ACCENT = { 0.80, 0.64, 1.00 }
+local UI_W, UI_PAD = 340, 16
+local UI_INNER = UI_W - 2 * UI_PAD
 
-    local function check(label, key)
-        local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-        cb:SetPoint("TOPLEFT", 16, y)
-        y = y - 28
-        cb.text = cb.text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        cb.text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-        cb.text:SetText(label)
-        cb:SetScript("OnClick", function(self) setOpt(key, self:GetChecked() and true or false) end)
-        widgets[#widgets + 1] = function() cb:SetChecked(opt(key)) end
+local function uiEdges(f, fill, alpha)
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(fill[1], fill[2], fill[3], alpha or 1)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
+                         { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true } }) do
+        local t = f:CreateTexture(nil, "BORDER")
+        t:SetPoint(e[1]); t:SetPoint(e[2])
+        if e[3] then t:SetWidth(1) else t:SetHeight(1) end
+        t:SetColorTexture(UI_EDGE[1], UI_EDGE[2], UI_EDGE[3], 1)
     end
-    local function stepper(label, key, step, lo, hi, fmt)
-        local fs = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        fs:SetPoint("TOPLEFT", 20, y - 4)
-        fs:SetText(label)
-        local plus = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        plus:SetSize(24, 22) plus:SetText("+") plus:SetPoint("TOPLEFT", 330, y)
-        local val = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        val:SetPoint("TOPLEFT", 270, y - 4) val:SetWidth(56) val:SetJustifyH("CENTER")
-        local minus = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        minus:SetSize(24, 22) minus:SetText("-") minus:SetPoint("TOPLEFT", 242, y)
+end
+
+local function uiButton(parent, text, w)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w or UI_INNER, 22)
+    uiEdges(b, { 0.12, 0.12, 0.13 })
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(UI_ACCENT[1], UI_ACCENT[2], UI_ACCENT[3], 0.15)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    b.label:SetPoint("LEFT", 6, 0)
+    b.label:SetPoint("RIGHT", -6, 0)
+    b.label:SetWordWrap(false)
+    b.label:SetText(text)
+    return b
+end
+
+local function pct(v) return format("%d%%", math.floor(v * 100 + 0.5)) end
+local function px(v) return format("%d px", v) end
+
+local function buildPanel()
+    local f = CreateFrame("Frame", "FrameTrimOptions", UIParent)
+    f:SetSize(UI_W, 400)
+    f:SetPoint("CENTER", 0, 60)
+    f:SetFrameStrata("DIALOG")
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    uiEdges(f, UI_FILL, 0.95)
+
+    local close = CreateFrame("Button", nil, f)
+    close:SetSize(20, 20)
+    close:SetPoint("TOPRIGHT", -8, -8)
+    local x = close:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    x:SetPoint("CENTER")
+    x:SetText("\195\151")
+    x:SetTextColor(UI_ACCENT[1], UI_ACCENT[2], UI_ACCENT[3])
+    close:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1) end)
+    close:SetScript("OnLeave", function() x:SetTextColor(UI_ACCENT[1], UI_ACCENT[2], UI_ACCENT[3]) end)
+    close:SetScript("OnClick", function() f:Hide() end)
+
+    local logo = f:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(32, 32)
+    logo:SetPoint("TOPLEFT", UI_PAD, -UI_PAD)
+    logo:SetTexture("Interface\\AddOns\\FrameTrim\\Icon")
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -1)
+    title:SetText("Frame Trim")
+    title:SetTextColor(UI_ACCENT[1], UI_ACCENT[2], UI_ACCENT[3])
+    local sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+    sub:SetText("Changes apply at once. Drag to move, Esc to close.")
+
+    local widgets = {}
+    local function refreshWidgets() for _, w in ipairs(widgets) do w() end end
+
+    local y = -(UI_PAD + 32 + 10)
+    local function head(text)
+        y = y - 6
+        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        fs:SetPoint("TOPLEFT", UI_PAD, y)
+        fs:SetText(text)
+        local rule = f:CreateTexture(nil, "BORDER")
+        rule:SetHeight(1)
+        rule:SetColorTexture(UI_EDGE[1], UI_EDGE[2], UI_EDGE[3], 0.8)
+        rule:SetPoint("LEFT", fs, "RIGHT", 8, 0)
+        rule:SetPoint("RIGHT", f, "RIGHT", -UI_PAD, 0)
+        y = y - 22
+    end
+    local function row()
+        local r = CreateFrame("Frame", nil, f)
+        r:SetSize(UI_INNER, 24)
+        r:SetPoint("TOPLEFT", UI_PAD, y)
         y = y - 28
+        return r
+    end
+    local function check(text, key)
+        local r = row()
+        local c = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
+        c:SetSize(24, 24)
+        c:SetPoint("LEFT", -3, 0)
+        local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fs:SetPoint("LEFT", c, "RIGHT", 4, 0)
+        fs:SetText(text)
+        c:SetScript("OnClick", function(self) setOpt(key, self:GetChecked() and true or false); refreshWidgets() end)
+        widgets[#widgets + 1] = function() c:SetChecked(opt(key) and true or false) end
+    end
+    -- label ......... [-] value [+]
+    local function stepper(text, key, step, lo, hi, fmt)
+        local r = row()
+        local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fs:SetPoint("LEFT")
+        fs:SetText(text)
+        local plus = uiButton(r, "+", 24)
+        plus:SetPoint("RIGHT")
+        local value = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        value:SetWidth(52)
+        value:SetJustifyH("CENTER")
+        value:SetPoint("RIGHT", plus, "LEFT", -4, 0)
+        local minus = uiButton(r, "-", 24)
+        minus:SetPoint("RIGHT", value, "LEFT", -4, 0)
+        plus.label:SetJustifyH("CENTER")
+        minus.label:SetJustifyH("CENTER")
         local function bump(d)
             local v = math.floor((opt(key) + d) / step + 0.5) * step
             setOpt(key, tonumber(format("%.2f", math.max(lo, math.min(hi, v)))))
-            refresh()
+            refreshWidgets()
         end
         minus:SetScript("OnClick", function() bump(-step) end)
         plus:SetScript("OnClick", function() bump(step) end)
-        widgets[#widgets + 1] = function() val:SetText(fmt(opt(key))) end
+        widgets[#widgets + 1] = function() value:SetText(fmt(opt(key))) end
     end
 
-    local h = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h:SetPoint("TOPLEFT", 20, y - 2)
-    h:SetText("Player frame")
-    y = y - 22
+    head("Player frame")
     check("Hide my name", "hideName")
-    check("Hide my level (and the round badge behind it)", "hideLevel")
+    check("Hide my level (and its round badge)", "hideLevel")
     check("Hide my pet's name", "hidePet")
-    local ht = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    ht:SetPoint("TOPLEFT", 20, y - 6)
-    ht:SetText("Target frame")
-    y = y - 28
+
+    head("Target frame")
     check("Hide the target's name", "hideTName")
     check("Hide the target's level", "hideTLevel")
-    local h2 = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    h2:SetPoint("TOPLEFT", 20, y - 6)
-    h2:SetText("Target threat bar")
-    y = y - 28
-    check("Show target threat as a bar with % (hides the default threat box)", "threatBar")
+
+    head("Threat bar")
+    check("Show target threat as a bar with %", "threatBar")
     check("Lock the bar (untick to drag it)", "locked")
-    local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    reset:SetSize(140, 22) reset:SetText("Reset position") reset:SetPoint("TOPLEFT", 20, y)
+    local reset = uiButton(f, "Reset bar position")
+    reset.label:SetJustifyH("CENTER")
+    reset:SetPoint("TOPLEFT", UI_PAD, y)
     reset:SetScript("OnClick", function() FrameTrimDB.pos = nil placeBar() end)
-    y = y - 34
-    stepper("Width", "width", 5, 60, 260, function(v) return v end)
-    stepper("Height", "height", 1, 6, 30, function(v) return v end)
-    stepper("Border", "border", 1, 0, 4, function(v) return v end)
-    stepper("Color brightness", "bright", 0.1, 0.3, 1, function(v) return format("%d%%", v * 100) end)
+    y = y - 28
+    stepper("Width", "width", 5, 60, 260, px)
+    stepper("Height", "height", 1, 6, 30, px)
+    stepper("Border", "border", 1, 0, 4, px)
     check("Shadow", "shadow")
 
-    -- Color grid, like Cooldown Skin's: a row per scheme; the first swatch is
-    -- "each target" (every mob gets its own pair), then the six pairs.
-    local colorTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    colorTitle:SetPoint("TOPLEFT", 20, y - 2)
-    y = y - 24
+    -- Color menu, as in Cooldown Skin: one row per set. The striped swatch gives
+    -- each target its own pair from the set; the six after it use one pair.
+    -- Click to pick, hover for the name; the white ring marks the current choice.
+    local current = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    current:SetPoint("TOPLEFT", UI_PAD, y - 2)
+    y = y - 22
+    local SW_W, SW_H, SW_GAP, ROW_H = 30, 14, 4, 19
+    local LABEL_W = UI_INNER - 7 * (SW_W + SW_GAP) + SW_GAP
+    local SQUARE = "Interface\\Buttons\\WHITE8X8"
     local swatches = {}
-    local function gradient(tex, a, c)
-        local ok = CreateColor and tex.SetGradient and pcall(tex.SetGradient, tex, "HORIZONTAL",
+    local function gradient(t, a, c)
+        local ok = CreateColor and t.SetGradient and pcall(t.SetGradient, t, "HORIZONTAL",
             CreateColor(a[1], a[2], a[3], 1), CreateColor(c[1], c[2], c[3], 1))
-        if not ok then tex:SetColorTexture((a[1] + c[1]) / 2, (a[2] + c[2]) / 2, (a[3] + c[3]) / 2, 1) end
+        if not ok then t:SetVertexColor((a[1] + c[1]) / 2, (a[2] + c[2]) / 2, (a[3] + c[3]) / 2, 1) end
     end
-    local function swatch(x, key, fill)
-        local b = CreateFrame("Button", nil, panel)
-        b:SetSize(40, 16)
-        b:SetPoint("TOPLEFT", x, y)
-        local t = b:CreateTexture(nil, "ARTWORK")
-        t:SetAllPoints()
-        t:SetColorTexture(1, 1, 1, 1)
-        fill(b, t)
-        b.sel = b:CreateTexture(nil, "OVERLAY")
-        b.sel:SetPoint("TOPLEFT", -2, 2) b.sel:SetPoint("BOTTOMRIGHT", 2, -2)
-        b.sel:SetColorTexture(1, 1, 1, 1)
-        b.sel:SetDrawLayer("BACKGROUND", -1)
-        b.sel:Hide()
-        b:SetScript("OnClick", function() setOpt("color", key) refresh() end)
-        b:SetScript("OnEnter", function() colorTitle:SetText("Colors: " .. QF.colorName(key)) end)
-        b:SetScript("OnLeave", function() colorTitle:SetText("Colors: " .. QF.colorName(opt("color"))) end)
-        swatches[#swatches + 1] = b
-        b.key = key
+    local function swatch(xo, key, paint)
+        local sw = CreateFrame("Button", nil, f)
+        sw:SetSize(SW_W, SW_H)
+        sw:SetPoint("TOPLEFT", UI_PAD + xo, y)
+        local ring = sw:CreateTexture(nil, "BACKGROUND")
+        ring:SetPoint("TOPLEFT", -2, 2)
+        ring:SetPoint("BOTTOMRIGHT", 2, -2)
+        ring:SetColorTexture(1, 1, 1, 1)
+        local edge = sw:CreateTexture(nil, "BORDER")
+        edge:SetAllPoints()
+        edge:SetColorTexture(0, 0, 0, 1)
+        sw:SetScript("OnClick", function() setOpt("color", key); refreshWidgets() end)
+        sw:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(QF.colorName(key))
+            GameTooltip:Show()
+        end)
+        sw:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        swatches[#swatches + 1] = { key = key, ring = ring }
+        paint(sw)
     end
-    local function row(label, keyFirst, firstFill, list)
-        local fs = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        fs:SetPoint("TOPLEFT", 20, y - 2)
-        fs:SetText(label)
-        if keyFirst then swatch(110, keyFirst, firstFill) end
-        for i, key in ipairs(list or {}) do
-            swatch(110 + 44 * i, key, function(_, t) gradient(t, QF.PALETTES[key][1], QF.PALETTES[key][2]) end)
+    local function onePair(a, c)
+        return function(sw)
+            local t = sw:CreateTexture(nil, "ARTWORK")
+            t:SetPoint("TOPLEFT", 1, -1)
+            t:SetPoint("BOTTOMRIGHT", -1, 1)
+            t:SetTexture(SQUARE)
+            gradient(t, a, c)
         end
-        y = y - 22
     end
-    local function striped(set)
-        return function(b)
-            local n = #set
-            for i, key in ipairs(set) do
-                local s = b:CreateTexture(nil, "OVERLAY")
-                s:SetSize(40 / n, 16)
-                s:SetPoint("LEFT", (i - 1) * 40 / n, 0)
-                s:SetColorTexture(1, 1, 1, 1)
-                gradient(s, QF.PALETTES[key][1], QF.PALETTES[key][2])
+    local function stripes(set)
+        return function(sw)
+            local list = QF.MIXES[set]
+            local w = (SW_W - 2) / #list
+            for i, key in ipairs(list) do
+                local t = sw:CreateTexture(nil, "ARTWORK")
+                t:SetPoint("TOPLEFT", 1 + (i - 1) * w, -1)
+                t:SetSize(w, SW_H - 2)
+                t:SetTexture(SQUARE)
+                gradient(t, QF.PALETTES[key][1], QF.PALETTES[key][2])
             end
         end
     end
-    row("Threat status", "status", function(_, t)
-        t:SetColorTexture(1, 0.8, 0.1, 1)
+    local function label(text)
+        local fl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fl:SetPoint("TOPLEFT", UI_PAD, y - 1)
+        fl:SetWidth(LABEL_W - 4)
+        fl:SetJustifyH("LEFT")
+        fl:SetWordWrap(false)
+        fl:SetText(text)
+    end
+    label("Threat")
+    swatch(LABEL_W, "status", function(sw)
+        local t = sw:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("TOPLEFT", 1, -1)
+        t:SetPoint("BOTTOMRIGHT", -1, 1)
+        t:SetTexture(SQUARE)
+        t:SetVertexColor(1, 0.8, 0.1, 1)
     end)
-    row("Class", "class", function(_, t)
-        local r, g, c = classColor()
-        gradient(t, { r * 0.55, g * 0.55, c * 0.55 }, { math.min(1, r * 1.15), math.min(1, g * 1.15), math.min(1, c * 1.15) })
+    y = y - ROW_H
+    label("Class")
+    swatch(LABEL_W, "class", function(sw)
+        local r, g, b = classColor()
+        onePair({ r * 0.55, g * 0.55, b * 0.55 },
+            { math.min(1, r * 1.15), math.min(1, g * 1.15), math.min(1, b * 1.15) })(sw)
     end)
+    y = y - ROW_H
     for _, set in ipairs(QF.ORDER) do
-        row(QF.FAMILY_NAMES[set], set, striped(QF.MIXES[set]), QF.MIXES[set])
+        label(QF.FAMILY_NAMES[set] or set)
+        swatch(LABEL_W, set, stripes(set))
+        for i, key in ipairs(QF.MIXES[set]) do
+            swatch(LABEL_W + i * (SW_W + SW_GAP), key, onePair(QF.PALETTES[key][1], QF.PALETTES[key][2]))
+        end
+        y = y - ROW_H
     end
+    y = y - 6
     widgets[#widgets + 1] = function()
-        colorTitle:SetText("Colors: " .. QF.colorName(opt("color")))
-        for _, b in ipairs(swatches) do b.sel:SetShown(b.key == opt("color")) end
+        current:SetText("Colors: " .. QF.colorName(opt("color")))
+        for _, sw in ipairs(swatches) do sw.ring:SetShown(sw.key == opt("color")) end
     end
+    stepper("Brightness", "bright", 0.05, 0.3, 1, pct)
 
-    -- The AddOns list entry: a short page with a button that opens the window.
-    local stub = CreateFrame("Frame")
-    stub.name = "Frame Trim"
-    local st = stub:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    st:SetPoint("TOPLEFT", 16, -16)
-    st:SetText("|cffcca3ffFrame Trim|r")
-    local open = CreateFrame("Button", nil, stub, "UIPanelButtonTemplate")
-    open:SetSize(200, 26) open:SetText("Open settings (/ft)") open:SetPoint("TOPLEFT", 16, -50)
-    open:SetScript("OnClick", function()
-        if HideUIPanel and SettingsPanel then HideUIPanel(SettingsPanel) end
+    local note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", UI_PAD, y - 2)
+    note:SetWidth(UI_INNER)
+    note:SetJustifyH("LEFT")
+    note:SetWordWrap(true)
+    note:SetText("While this window is open the bar shows a sample that sweeps up and down.")
+    y = y - 30
+
+    f:SetHeight(-y + UI_PAD)
+    f:SetScript("OnShow", function() refreshWidgets() refreshBar() end)
+    f:SetScript("OnHide", function() refreshBar() end)
+    if UISpecialFrames then table.insert(UISpecialFrames, f:GetName()) end
+    f:Hide()
+    FrameTrim_Window = f
+    return f
+end
+
+local panel
+local function togglePanel()
+    panel = panel or buildPanel()
+    panel:SetShown(not panel:IsShown())
+end
+function FrameTrim_OnCompartmentClick() togglePanel() end
+
+-- An entry in Options > AddOns that opens the window.
+local function registerSettings()
+    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+    local c = CreateFrame("Frame")
+    local t = c:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    t:SetPoint("TOPLEFT", 16, -16)
+    t:SetText("Frame Trim")
+    local s = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    s:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -8)
+    s:SetText("The options open in their own window (also with /ft).")
+    local b = CreateFrame("Button", nil, c, "UIPanelButtonTemplate")
+    b:SetSize(200, 24)
+    b:SetPoint("TOPLEFT", s, "BOTTOMLEFT", 0, -12)
+    b:SetText("Open Frame Trim")
+    b:SetScript("OnClick", function()
+        if SettingsPanel and SettingsPanel:IsShown() and HideUIPanel then HideUIPanel(SettingsPanel) end
+        panel = panel or buildPanel()
         panel:Show()
     end)
-    if Settings and Settings.RegisterCanvasLayoutCategory then
-        local cat = Settings.RegisterCanvasLayoutCategory(stub, stub.name)
+    pcall(function()
+        local cat = Settings.RegisterCanvasLayoutCategory(c, "Frame Trim")
         Settings.RegisterAddOnCategory(cat)
-    elseif InterfaceOptions_AddCategory then
-        InterfaceOptions_AddCategory(stub)
-    end
+    end)
 end
 
 SLASH_FRAMETRIM1 = "/frametrim"
 SLASH_FRAMETRIM2 = "/ft"
 SLASH_FRAMETRIM3 = "/qf"
-SlashCmdList.FRAMETRIM = function()
-    local w = FrameTrim_Window
-    if w then w:SetShown(not w:IsShown()) end
-end
+SlashCmdList.FRAMETRIM = togglePanel
 
 local function setup()
     -- Settings from the old name (Quiet Frame) carry over.
@@ -453,10 +576,15 @@ local function setup()
         and TargetFrame.TargetFrameContent.TargetFrameContentMain
     keepHidden((tmain and tmain.Name) or TargetFrameTextureFrameName, "hideTName")
     keepHidden((tmain and tmain.LevelText) or TargetFrameTextureFrameLevelText, "hideTLevel")
+    -- The round badge behind the target's level, and the skull for a high-level mob.
+    keepHidden(tmain and tmain.LevelBackgroundCircle, "hideTLevel", true)
+    local tctx = TargetFrame and TargetFrame.TargetFrameContent
+        and TargetFrame.TargetFrameContent.TargetFrameContentContextual
+    keepHidden(tctx and tctx.HighLevelTexture, "hideTLevel", true)
     buildBar()
     applyNumBox()
     refreshBar()
-    buildOptions()
+    registerSettings()
 end
 
 local f = CreateFrame("Frame")

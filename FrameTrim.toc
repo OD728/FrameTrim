@@ -8,6 +8,7 @@
 ## X-Category: Interface Enhancements
 ## SavedVariables: FrameTrimDB, QuietFrameDB
 ## IconTexture: Interface\AddOns\FrameTrim\Icon
+## AddonCompartmentFunc: FrameTrim_OnCompartmentClick
 
 Palettes.lua
 FrameTrim.lua
