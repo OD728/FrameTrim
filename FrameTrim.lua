@@ -5,30 +5,39 @@
 
 local _, QF = ...
 local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
-    shadow = true, color = "catppuccin", bright = 1 }
+    shadow = true, hideName = true, hideLevel = true, hidePet = true, color = "catppuccin", bright = 1 }
 local function opt(k)
     local db = FrameTrimDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
     return db[k]
 end
 
--- Keeps a region invisible, whatever shows it again (Blizzard on level-up or
--- zoning, a UI theme recoloring it, ...).
-local function keepHidden(region, alsoHide)
+-- Keeps a region invisible while its option is on, whatever shows it again
+-- (Blizzard on level-up or zoning, a UI theme recoloring it, ...). Turning the
+-- option off brings the region back.
+local hiders = {}
+local function keepHidden(region, key, alsoHide)
     if not region then return end
     local busy
     local function apply()
         if busy then return end
         busy = true
-        region:SetAlpha(0)
-        if alsoHide then region:Hide() end
+        if opt(key) then
+            region:SetAlpha(0)
+            if alsoHide then region:Hide() end
+        else
+            region:SetAlpha(1)
+            if alsoHide and region.Show then region:Show() end
+        end
         busy = false
     end
     hooksecurefunc(region, "SetAlpha", apply)
     hooksecurefunc(region, "Show", apply)
     if region.SetShown then hooksecurefunc(region, "SetShown", apply) end
+    hiders[#hiders + 1] = apply
     apply()
 end
+local function applyHides() for _, f in ipairs(hiders) do f() end end
 
 -- Threat % box -----------------------------------------------------------------
 local function findIn(root, matcher)
@@ -240,13 +249,14 @@ local function setOpt(k, v)
     FrameTrimDB = FrameTrimDB or {}
     FrameTrimDB[k] = v
     applyNumBox()
+    applyHides()
     refreshBar()
 end
 
 local function buildOptions()
     -- The settings window (/qf): movable, Esc closes it.
     local panel = CreateFrame("Frame", "FrameTrimOptions", UIParent, "BackdropTemplate")
-    panel:SetSize(420, 640)
+    panel:SetSize(420, 780)
     panel:SetPoint("CENTER", 0, 40)
     panel:SetFrameStrata("DIALOG")
     panel:SetMovable(true)
@@ -305,6 +315,17 @@ local function buildOptions()
         widgets[#widgets + 1] = function() val:SetText(fmt(opt(key))) end
     end
 
+    local h = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    h:SetPoint("TOPLEFT", 20, y - 2)
+    h:SetText("Player frame")
+    y = y - 22
+    check("Hide my name", "hideName")
+    check("Hide my level (and the round badge behind it)", "hideLevel")
+    check("Hide my pet's name", "hidePet")
+    local h2 = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    h2:SetPoint("TOPLEFT", 20, y - 6)
+    h2:SetText("Target threat bar")
+    y = y - 28
     check("Show target threat as a bar with % (hides the default threat box)", "threatBar")
     check("Lock the bar (untick to drag it)", "locked")
     local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -415,12 +436,12 @@ end
 local function setup()
     -- Settings from the old name (Quiet Frame) carry over.
     if not FrameTrimDB then FrameTrimDB = QuietFrameDB or {} end
-    keepHidden(PlayerName)
-    keepHidden(PlayerLevelText)
-    keepHidden(PetName)
+    keepHidden(PlayerName, "hideName")
+    keepHidden(PlayerLevelText, "hideLevel")
+    keepHidden(PetName, "hidePet")
     local main = PlayerFrame and PlayerFrame.PlayerFrameContent
         and PlayerFrame.PlayerFrameContent.PlayerFrameContentMain
-    keepHidden(main and main.LevelBackgroundCircle, true)
+    keepHidden(main and main.LevelBackgroundCircle, "hideLevel", true)
     buildBar()
     applyNumBox()
     refreshBar()
