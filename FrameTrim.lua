@@ -67,13 +67,14 @@ local function classColor()
 end
 
 -- Fill color: the threat status color, or a gradient from the color presets.
+local previewName
 local function paintFill(status)
     local tex = bar:GetStatusBarTexture()
     local key = opt("color")
     local set = QF.MIXES[key]
     if set then
         -- "Each target": every mob gets its own pair from the set.
-        local name, h = UnitName("target") or "", 0
+        local name, h = previewName or UnitName("target") or "", 0
         for i = 1, #name do h = (h * 31 + name:byte(i)) % 100003 end
         key = set[h % #set + 1]
     end
@@ -165,15 +166,39 @@ end
 
 local function updateBar()
     if not bar then return end
-    if not opt("threatBar") then bar:Hide() bar:EnableMouse(false) return end
+    if not opt("threatBar") then
+        bar:Hide() bar:EnableMouse(false)
+        if bar.demo then bar.demo = nil bar:SetScript("OnUpdate", nil) previewName = nil end
+        return
+    end
     bar:EnableMouse(not opt("locked"))
-    if not opt("locked") then
-        -- Unlocked: always shown with a sample value so it can be dragged.
-        bar:SetValue(PREVIEW)
-        paintFill(2)
-        bar.text:SetText(PREVIEW .. "%")
+    local win = FrameTrim_Window
+    if not opt("locked") or (win and win:IsShown()) then
+        -- Settings open or bar unlocked: a sample bar that sweeps up and down
+        -- so every color setting can be seen at work.
+        if not bar.demo then
+            bar.demo = true
+            bar.t, bar.cycle = 0, 0
+            bar:SetScript("OnUpdate", function(self, dt)
+                self.t = self.t + dt
+                local ph = (self.t % 6) / 6
+                local pct = ph < 0.5 and ph * 2 * 100 or (1 - ph) * 2 * 100
+                local cycle = math.floor(self.t / 6)
+                if cycle ~= self.cycle then self.cycle = cycle end
+                previewName = "demo" .. cycle
+                local status = pct < 40 and 0 or pct < 70 and 1 or pct < 98 and 2 or 3
+                self:SetValue(pct)
+                paintFill(status)
+                self.text:SetText(format("%d%%", pct))
+            end)
+        end
         bar:Show()
         return
+    end
+    if bar.demo then
+        bar.demo = nil
+        bar:SetScript("OnUpdate", nil)
+        previewName = nil
     end
     if UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then
         local isTanking, status, pct = UnitDetailedThreatSituation("player", "target")
@@ -235,6 +260,7 @@ local function buildOptions()
     panel:SetBackdropBorderColor(0.8, 0.64, 1, 0.8)
     panel:Hide()
     tinsert(UISpecialFrames, "FrameTrimOptions")
+    panel:SetScript("OnHide", function() refreshBar() end)
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
     title:SetText("|cffcca3ffFrame Trim|r")
@@ -246,7 +272,7 @@ local function buildOptions()
     FrameTrim_Window = panel
     local widgets, y = {}, -48
     local function refresh() for _, w in ipairs(widgets) do w() end end
-    panel:SetScript("OnShow", refresh)
+    panel:SetScript("OnShow", function() refresh() refreshBar() end)
 
     local function check(label, key)
         local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
@@ -280,7 +306,7 @@ local function buildOptions()
     end
 
     check("Show target threat as a bar with % (hides the default threat box)", "threatBar")
-    check("Lock the bar (untick to drag it; a sample bar is shown meanwhile)", "locked")
+    check("Lock the bar (untick to drag it)", "locked")
     local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     reset:SetSize(140, 22) reset:SetText("Reset position") reset:SetPoint("TOPLEFT", 20, y)
     reset:SetScript("OnClick", function() FrameTrimDB.pos = nil placeBar() end)
