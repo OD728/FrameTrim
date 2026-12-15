@@ -5,7 +5,7 @@
 
 local _, QF = ...
 local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
-    shadow = true, hideName = true, hideLevel = true, hidePet = true, color = "catppuccin", bright = 1 }
+    shadow = true, hideName = true, hideLevel = true, hidePet = true, hideTName = false, hideTLevel = false, color = "catppuccin", bright = 1 }
 local function opt(k)
     local db = FrameTrimDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
@@ -256,7 +256,7 @@ end
 local function buildOptions()
     -- The settings window (/qf): movable, Esc closes it.
     local panel = CreateFrame("Frame", "FrameTrimOptions", UIParent, "BackdropTemplate")
-    panel:SetSize(420, 780)
+    panel:SetSize(420, 850)
     panel:SetPoint("CENTER", 0, 40)
     panel:SetFrameStrata("DIALOG")
     panel:SetMovable(true)
@@ -322,6 +322,12 @@ local function buildOptions()
     check("Hide my name", "hideName")
     check("Hide my level (and the round badge behind it)", "hideLevel")
     check("Hide my pet's name", "hidePet")
+    local ht = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    ht:SetPoint("TOPLEFT", 20, y - 6)
+    ht:SetText("Target frame")
+    y = y - 28
+    check("Hide the target's name", "hideTName")
+    check("Hide the target's level", "hideTLevel")
     local h2 = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     h2:SetPoint("TOPLEFT", 20, y - 6)
     h2:SetText("Target threat bar")
@@ -442,6 +448,11 @@ local function setup()
     local main = PlayerFrame and PlayerFrame.PlayerFrameContent
         and PlayerFrame.PlayerFrameContent.PlayerFrameContentMain
     keepHidden(main and main.LevelBackgroundCircle, "hideLevel", true)
+    -- Target frame: retail-style layout (what mUI uses) or the older globals.
+    local tmain = TargetFrame and TargetFrame.TargetFrameContent
+        and TargetFrame.TargetFrameContent.TargetFrameContentMain
+    keepHidden((tmain and tmain.Name) or TargetFrameTextureFrameName, "hideTName")
+    keepHidden((tmain and tmain.LevelText) or TargetFrameTextureFrameLevelText, "hideTLevel")
     buildBar()
     applyNumBox()
     refreshBar()
