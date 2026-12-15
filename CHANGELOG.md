@@ -2,7 +2,7 @@
 
 ## 1.1.0
 
-- The target's threat % box moves from above the frame (under the buffs) to below it.
+- Threat on your target shows as a small bar with the % below the target frame, colored by threat status (yellow, orange, red). The default threat box is hidden.
 - New options page (AddOns list or /qf) with a toggle.
 
 ## 1.0.1

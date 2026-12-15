@@ -1,9 +1,9 @@
 -- Quiet Frame: hides your name and level (with the round badge behind the
--- level) on the player frame, and your pet's name. Optionally moves the
--- target's threat % box from above the frame (under the buffs) to below it.
--- Nothing else is changed.
+-- level) on the player frame, and your pet's name. Optionally shows the
+-- target's threat as a small colored bar with the % below the target frame
+-- and hides the default threat box. Nothing else is changed.
 
-local DEFAULTS = { threatBelow = true }
+local DEFAULTS = { threatBar = true }
 local function opt(k)
     local db = QuietFrameDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
@@ -54,13 +54,44 @@ local function findNumBox()
     end)
 end
 
-local placing
-local function place()
-    if placing or not numBox or not opt("threatBelow") then return end
-    placing = true
-    numBox:ClearAllPoints()
-    numBox:SetPoint("TOP", TargetFrame, "BOTTOM", 0, 6)
-    placing = false
+local bar
+local function buildBar()
+    if bar or not TargetFrame then return end
+    bar = CreateFrame("StatusBar", nil, TargetFrame)
+    bar:SetSize(110, 12)
+    bar:SetPoint("TOP", TargetFrame, "BOTTOM", 0, 4)
+    bar:SetFrameLevel(TargetFrame:GetFrameLevel() + 10)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetMinMaxValues(0, 100)
+    bar.bg = bar:CreateTexture(nil, "BACKGROUND")
+    bar.bg:SetAllPoints()
+    bar.bg:SetColorTexture(0, 0, 0, 0.55)
+    bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bar.text:SetPoint("CENTER", 0, 0)
+    bar.text:SetShadowOffset(1, -1)
+    bar:Hide()
+end
+
+local function updateBar()
+    if not bar then return end
+    if opt("threatBar") and UnitExists("target") and UnitCanAttack("player", "target")
+        and not UnitIsDead("target") then
+        local isTanking, status, pct = UnitDetailedThreatSituation("player", "target")
+        status = status or UnitThreatSituation("player", "target")
+        if status or pct then
+            status = status or 0
+            if not pct and isTanking then pct = 100 end
+            pct = pct or 0
+            local r, g, b = 0.7, 0.7, 0.7
+            if GetThreatStatusColor then r, g, b = GetThreatStatusColor(status) end
+            bar:SetValue(pct)
+            bar:SetStatusBarColor(r, g, b)
+            bar.text:SetText(format("%d%%", pct))
+            bar:Show()
+            return
+        end
+    end
+    bar:Hide()
 end
 
 local function applyNumBox()
@@ -68,11 +99,11 @@ local function applyNumBox()
     if not numBox then return end
     if not numBox.qfHooked then
         numBox.qfHooked = true
-        -- Blizzard re-anchors the box on every update; put it back.
-        hooksecurefunc(numBox, "SetPoint", place)
-        hooksecurefunc(numBox, "Show", place)
+        local function hide(self) if opt("threatBar") then self:Hide() end end
+        hooksecurefunc(numBox, "Show", hide)
+        hooksecurefunc(numBox, "SetShown", function(self, v) if v then hide(self) end end)
     end
-    if opt("threatBelow") then place() end
+    if opt("threatBar") then numBox:Hide() end
 end
 
 -- Options -------------------------------------------------------------------
@@ -86,12 +117,13 @@ local function buildOptions()
     cb:SetPoint("TOPLEFT", 16, -50)
     cb.text = cb.text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     cb.text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-    cb.text:SetText("Show the target's threat % below the target frame (needs /reload to undo)")
-    cb:SetChecked(opt("threatBelow"))
+    cb.text:SetText("Show threat as a small bar with % below the target frame (hides the default box)")
+    cb:SetChecked(opt("threatBar"))
     cb:SetScript("OnClick", function(self)
         QuietFrameDB = QuietFrameDB or {}
-        QuietFrameDB.threatBelow = self:GetChecked() and true or false
+        QuietFrameDB.threatBar = self:GetChecked() and true or false
         applyNumBox()
+        updateBar()
     end)
     if Settings and Settings.RegisterCanvasLayoutCategory then
         local cat = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
@@ -120,13 +152,17 @@ local function setup()
     local main = PlayerFrame and PlayerFrame.PlayerFrameContent
         and PlayerFrame.PlayerFrameContent.PlayerFrameContentMain
     keepHidden(main and main.LevelBackgroundCircle, true)
+    buildBar()
     applyNumBox()
+    updateBar()
     buildOptions()
 end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("PLAYER_TARGET_CHANGED")
+f:RegisterEvent("UNIT_THREAT_SITUATION_UPDATE")
+f:RegisterEvent("UNIT_THREAT_LIST_UPDATE")
 f:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_LOGIN" then setup() else applyNumBox() end
+    if event == "PLAYER_LOGIN" then setup() else applyNumBox() updateBar() end
 end)
