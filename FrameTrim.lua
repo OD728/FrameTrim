@@ -464,7 +464,7 @@ local function buildPanel()
         fl:SetWordWrap(false)
         fl:SetText(text)
     end
-    label("WoW threat")
+    label("WoW")
     swatch(LABEL_W, "status", function(sw)
         -- The game's own threat colors: none, gaining, close to pulling, aggro.
         local cols = { { 0.7, 0.7, 0.7 }, { 1, 1, 0 }, { 1, 0.6, 0 }, { 1, 0, 0 } }
