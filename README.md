@@ -2,23 +2,29 @@
 
 <img src="art/icon.png" width="64" align="right">
 
-**WoW: Forever addon:** a quieter player frame.
+**WoW: Forever addon:** a cleaner player and target frame, plus a threat bar that shows how close you are to pulling aggro.
 
-- Hides your name and your level on the player frame, together with the round badge behind the level.
-- Hides your pet's name.
-- Stays hidden after level-ups, zoning and UI themes that recolor the frame.
-- Nothing else changes: target and focus keep their names and levels.
+![Frame Trim: before and after](art/before-after.png)
 
-![Frame Trim in game](art/screenshot.png)
+## Features
+
+- **Trim the frames.** Hide your name, your level (with the round badge behind it) and your pet's name. Optionally hide the target's name and level too. Everything stays hidden after level-ups, zoning and UI themes.
+- **Threat bar with %.** A small bar below the target frame fills with your threat on the target and shows the percentage. It uses the game's own threat colors (gray, yellow, orange, red) by default and replaces the default "100%" box.
+- **Make it yours.** Move the bar, change its size, border and shadow, and pick any of the color pairs from Cooldown Skin and the Colorschemes palettes.
+- **Settings window.** `/ft` opens it, with a sample bar that sweeps up and down so you can see every change at once. Also in the AddOns list and the minimap addon menu.
+- Works with mUI.
+
+![Threat bar](art/threat-bar.png)
+![Settings window](art/settings.png)
 
 ## Install
 
 Copy this repository's files into a folder named `FrameTrim` inside
 `World of Warcraft\_forever_\Interface\AddOns\`.
 
-## Options
+## Commands
 
-None. Turn it on or off in the AddOns list.
+`/ft` (also `/frametrim`) opens the settings window.
 
 ## Changes
 
