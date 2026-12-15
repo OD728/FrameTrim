@@ -3,6 +3,7 @@
 ## 1.2.0
 
 - New: fade the player frame out when you are not in combat (off by default). Choose the faded opacity, and whether it stays visible while you have a target or while health or mana is not full. It always comes back in combat, when casting and when you point at it.
+- The settings window now has three tabs (Frames, Threat bar, Colors) and is much smaller.
 - The German note in the AddOns list is up to date again.
 
 ## 1.1.0
