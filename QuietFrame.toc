@@ -9,4 +9,5 @@
 ## SavedVariables: QuietFrameDB
 ## IconTexture: Interface\AddOns\QuietFrame\Icon
 
+Palettes.lua
 QuietFrame.lua

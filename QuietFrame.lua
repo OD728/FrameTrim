@@ -3,7 +3,9 @@
 -- target's threat as a small colored bar with the % below the target frame
 -- and hides the default threat box. Nothing else is changed.
 
-local DEFAULTS = { threatBar = true }
+local _, QF = ...
+local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
+    shadow = true, color = "status", bright = 1 }
 local function opt(k)
     local db = QuietFrameDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
@@ -55,43 +57,138 @@ local function findNumBox()
 end
 
 local bar
+local PREVIEW = 65
+
+local function classColor()
+    local _, class = UnitClass("player")
+    local c = class and RAID_CLASS_COLORS[class]
+    if c then return c.r, c.g, c.b end
+    return 1, 0.82, 0
+end
+
+-- Fill color: the threat status color, or a gradient from the color presets.
+local function paintFill(status)
+    local tex = bar:GetStatusBarTexture()
+    local key = opt("color")
+    local pal = QF.PALETTES[key]
+    if key == "class" then
+        local r, g, b = classColor()
+        pal = { { r * 0.55, g * 0.55, b * 0.55 }, { math.min(1, r * 1.15), math.min(1, g * 1.15), math.min(1, b * 1.15) } }
+    end
+    if not pal then
+        local r, g, b = 0.7, 0.7, 0.7
+        if GetThreatStatusColor then r, g, b = GetThreatStatusColor(status or 0) end
+        bar:SetStatusBarColor(r, g, b)
+        return
+    end
+    local k = opt("bright")
+    local a, c = pal[1], pal[2]
+    bar:SetStatusBarColor(1, 1, 1)
+    local ok = CreateColor and tex.SetGradient and pcall(tex.SetGradient, tex, "HORIZONTAL",
+        CreateColor(a[1] * k, a[2] * k, a[3] * k, 1), CreateColor(c[1] * k, c[2] * k, c[3] * k, 1))
+    if not ok then
+        bar:SetStatusBarColor((a[1] + c[1]) / 2 * k, (a[2] + c[2]) / 2 * k, (a[3] + c[3]) / 2 * k)
+    end
+end
+
+local function placeBar()
+    if not bar then return end
+    bar:ClearAllPoints()
+    local p = QuietFrameDB and QuietFrameDB.pos
+    if p then
+        bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    else
+        bar:SetPoint("TOP", TargetFrame, "BOTTOM", 0, 4)
+    end
+end
+
+-- Size, border and shadow.
+local function styleBar()
+    if not bar then return end
+    local w, h, bd = opt("width"), opt("height"), opt("border")
+    bar:SetSize(w, h)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar.edge:ClearAllPoints()
+    bar.edge:SetPoint("TOPLEFT", -bd, bd)
+    bar.edge:SetPoint("BOTTOMRIGHT", bd, -bd)
+    bar.edge:SetShown(bd > 0)
+    local sh = opt("shadow")
+    bar.shadow1:SetShown(sh)
+    bar.shadow2:SetShown(sh)
+    bar.shadow1:ClearAllPoints()
+    bar.shadow1:SetPoint("TOPLEFT", -bd - 2, bd + 2)
+    bar.shadow1:SetPoint("BOTTOMRIGHT", bd + 2, -bd - 4)
+    bar.shadow2:ClearAllPoints()
+    bar.shadow2:SetPoint("TOPLEFT", -bd - 4, bd + 4)
+    bar.shadow2:SetPoint("BOTTOMRIGHT", bd + 4, -bd - 7)
+    bar.text:SetFont(STANDARD_TEXT_FONT, math.max(8, math.min(14, h - 2)), "OUTLINE")
+end
+
 local function buildBar()
     if bar or not TargetFrame then return end
-    bar = CreateFrame("StatusBar", nil, TargetFrame)
-    bar:SetSize(110, 12)
-    bar:SetPoint("TOP", TargetFrame, "BOTTOM", 0, 4)
-    bar:SetFrameLevel(TargetFrame:GetFrameLevel() + 10)
-    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar = CreateFrame("StatusBar", "QuietFrameThreatBar", UIParent)
+    bar:SetFrameStrata("MEDIUM")
     bar:SetMinMaxValues(0, 100)
-    bar.bg = bar:CreateTexture(nil, "BACKGROUND")
+    bar:SetMovable(true)
+    bar:SetClampedToScreen(true)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", function(self) if not opt("locked") then self:StartMoving() end end)
+    bar:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint()
+        QuietFrameDB.pos = { p, rp, x, y }
+    end)
+    bar.shadow2 = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+    bar.shadow2:SetColorTexture(0, 0, 0, 0.18)
+    bar.shadow1 = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
+    bar.shadow1:SetColorTexture(0, 0, 0, 0.3)
+    bar.edge = bar:CreateTexture(nil, "BACKGROUND", nil, -6)
+    bar.edge:SetColorTexture(0, 0, 0, 1)
+    bar.bg = bar:CreateTexture(nil, "BACKGROUND", nil, -5)
     bar.bg:SetAllPoints()
-    bar.bg:SetColorTexture(0, 0, 0, 0.55)
-    bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bar.bg:SetColorTexture(0.08, 0.08, 0.08, 0.85)
+    bar.text = bar:CreateFontString(nil, "OVERLAY")
     bar.text:SetPoint("CENTER", 0, 0)
     bar.text:SetShadowOffset(1, -1)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    styleBar()
+    placeBar()
     bar:Hide()
 end
 
 local function updateBar()
     if not bar then return end
-    if opt("threatBar") and UnitExists("target") and UnitCanAttack("player", "target")
-        and not UnitIsDead("target") then
+    if not opt("threatBar") then bar:Hide() bar:EnableMouse(false) return end
+    bar:EnableMouse(not opt("locked"))
+    if not opt("locked") then
+        -- Unlocked: always shown with a sample value so it can be dragged.
+        bar:SetValue(PREVIEW)
+        paintFill(2)
+        bar.text:SetText(PREVIEW .. "%")
+        bar:Show()
+        return
+    end
+    if UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") then
         local isTanking, status, pct = UnitDetailedThreatSituation("player", "target")
         status = status or UnitThreatSituation("player", "target")
         if status or pct then
             status = status or 0
             if not pct and isTanking then pct = 100 end
             pct = pct or 0
-            local r, g, b = 0.7, 0.7, 0.7
-            if GetThreatStatusColor then r, g, b = GetThreatStatusColor(status) end
             bar:SetValue(pct)
-            bar:SetStatusBarColor(r, g, b)
+            paintFill(status)
             bar.text:SetText(format("%d%%", pct))
             bar:Show()
             return
         end
     end
     bar:Hide()
+end
+
+local function refreshBar()
+    styleBar()
+    placeBar()
+    updateBar()
 end
 
 local function applyNumBox()
@@ -107,41 +204,127 @@ local function applyNumBox()
 end
 
 -- Options -------------------------------------------------------------------
+local function setOpt(k, v)
+    QuietFrameDB = QuietFrameDB or {}
+    QuietFrameDB[k] = v
+    applyNumBox()
+    refreshBar()
+end
+
 local function buildOptions()
-    local panel = CreateFrame("Frame")
-    panel.name = "Quiet Frame"
+    -- The settings window (/qf): movable, Esc closes it.
+    local panel = CreateFrame("Frame", "QuietFrameOptions", UIParent, "BackdropTemplate")
+    panel:SetSize(420, 470)
+    panel:SetPoint("CENTER", 0, 40)
+    panel:SetFrameStrata("DIALOG")
+    panel:SetMovable(true)
+    panel:EnableMouse(true)
+    panel:SetClampedToScreen(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", panel.StartMoving)
+    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    panel:SetBackdropColor(0.07, 0.07, 0.09, 0.96)
+    panel:SetBackdropBorderColor(0.8, 0.64, 1, 0.8)
+    panel:Hide()
+    tinsert(UISpecialFrames, "QuietFrameOptions")
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
     title:SetText("|cffcca3ffQuiet Frame|r")
-    local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    cb:SetPoint("TOPLEFT", 16, -50)
-    cb.text = cb.text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    cb.text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-    cb.text:SetText("Show threat as a small bar with % below the target frame (hides the default box)")
-    cb:SetChecked(opt("threatBar"))
-    cb:SetScript("OnClick", function(self)
-        QuietFrameDB = QuietFrameDB or {}
-        QuietFrameDB.threatBar = self:GetChecked() and true or false
-        applyNumBox()
-        updateBar()
+    local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, 0)
+    sub:SetText("Drag to move, Esc to close")
+    local x = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+    x:SetPoint("TOPRIGHT", 0, 0)
+    QuietFrame_Window = panel
+    local widgets, y = {}, -48
+    local function refresh() for _, w in ipairs(widgets) do w() end end
+    panel:SetScript("OnShow", refresh)
+
+    local function check(label, key)
+        local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        cb:SetPoint("TOPLEFT", 16, y)
+        y = y - 28
+        cb.text = cb.text or cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        cb.text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
+        cb.text:SetText(label)
+        cb:SetScript("OnClick", function(self) setOpt(key, self:GetChecked() and true or false) end)
+        widgets[#widgets + 1] = function() cb:SetChecked(opt(key)) end
+    end
+    local function stepper(label, key, step, lo, hi, fmt)
+        local fs = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        fs:SetPoint("TOPLEFT", 20, y - 4)
+        fs:SetText(label)
+        local plus = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        plus:SetSize(24, 22) plus:SetText("+") plus:SetPoint("TOPLEFT", 330, y)
+        local val = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        val:SetPoint("TOPLEFT", 270, y - 4) val:SetWidth(56) val:SetJustifyH("CENTER")
+        local minus = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        minus:SetSize(24, 22) minus:SetText("-") minus:SetPoint("TOPLEFT", 242, y)
+        y = y - 28
+        local function bump(d)
+            local v = math.floor((opt(key) + d) / step + 0.5) * step
+            setOpt(key, tonumber(format("%.2f", math.max(lo, math.min(hi, v)))))
+            refresh()
+        end
+        minus:SetScript("OnClick", function() bump(-step) end)
+        plus:SetScript("OnClick", function() bump(step) end)
+        widgets[#widgets + 1] = function() val:SetText(fmt(opt(key))) end
+    end
+
+    check("Show target threat as a bar with % (hides the default threat box)", "threatBar")
+    check("Lock the bar (untick to drag it; a sample bar is shown meanwhile)", "locked")
+    local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    reset:SetSize(140, 22) reset:SetText("Reset position") reset:SetPoint("TOPLEFT", 20, y)
+    reset:SetScript("OnClick", function() QuietFrameDB.pos = nil placeBar() end)
+    y = y - 34
+    stepper("Width", "width", 5, 60, 260, function(v) return v end)
+    stepper("Height", "height", 1, 6, 30, function(v) return v end)
+    stepper("Border", "border", 1, 0, 4, function(v) return v end)
+    stepper("Color brightness", "bright", 0.1, 0.3, 1, function(v) return format("%d%%", v * 100) end)
+    check("Shadow", "shadow")
+
+    local fs = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    fs:SetPoint("TOPLEFT", 20, y - 4)
+    fs:SetText("Color (click: next, right-click: back)")
+    y = y - 26
+    local cbtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    cbtn:SetSize(300, 24) cbtn:SetPoint("TOPLEFT", 20, y)
+    cbtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    cbtn:SetScript("OnClick", function(_, button)
+        local list, i = QF.CHOICES, 1
+        for k, v in ipairs(list) do if v == opt("color") then i = k end end
+        i = (button == "RightButton") and ((i - 2) % #list + 1) or (i % #list + 1)
+        setOpt("color", list[i])
+        refresh()
+    end)
+    widgets[#widgets + 1] = function() cbtn:SetText(QF.colorName(opt("color"))) end
+
+    -- The AddOns list entry: a short page with a button that opens the window.
+    local stub = CreateFrame("Frame")
+    stub.name = "Quiet Frame"
+    local st = stub:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    st:SetPoint("TOPLEFT", 16, -16)
+    st:SetText("|cffcca3ffQuiet Frame|r")
+    local open = CreateFrame("Button", nil, stub, "UIPanelButtonTemplate")
+    open:SetSize(200, 26) open:SetText("Open settings (/qf)") open:SetPoint("TOPLEFT", 16, -50)
+    open:SetScript("OnClick", function()
+        if HideUIPanel and SettingsPanel then HideUIPanel(SettingsPanel) end
+        panel:Show()
     end)
     if Settings and Settings.RegisterCanvasLayoutCategory then
-        local cat = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+        local cat = Settings.RegisterCanvasLayoutCategory(stub, stub.name)
         Settings.RegisterAddOnCategory(cat)
-        QuietFrame_Category = cat
     elseif InterfaceOptions_AddCategory then
-        InterfaceOptions_AddCategory(panel)
+        InterfaceOptions_AddCategory(stub)
     end
 end
 
 SLASH_QUIETFRAME1 = "/quietframe"
 SLASH_QUIETFRAME2 = "/qf"
 SlashCmdList.QUIETFRAME = function()
-    if Settings and Settings.OpenToCategory and QuietFrame_Category then
-        Settings.OpenToCategory(QuietFrame_Category:GetID())
-    elseif InterfaceOptionsFrame_OpenToCategory then
-        InterfaceOptionsFrame_OpenToCategory("Quiet Frame")
-    end
+    local w = QuietFrame_Window
+    if w then w:SetShown(not w:IsShown()) end
 end
 
 local function setup()
@@ -154,7 +337,7 @@ local function setup()
     keepHidden(main and main.LevelBackgroundCircle, true)
     buildBar()
     applyNumBox()
-    updateBar()
+    refreshBar()
     buildOptions()
 end
 
