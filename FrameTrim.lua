@@ -412,13 +412,13 @@ local function buildPanel()
     check("Shadow", "shadow")
 
     -- Color menu, as in Cooldown Skin: one row per set. The striped swatch gives
-    -- each target its own pair from the set; the six after it use one pair.
+    -- a pair of colors per swatch.
     -- Click to pick, hover for the name; the white ring marks the current choice.
     local current = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     current:SetPoint("TOPLEFT", UI_PAD, y - 2)
     y = y - 22
     local SW_W, SW_H, SW_GAP, ROW_H = 30, 14, 4, 19
-    local LABEL_W = UI_INNER - 7 * (SW_W + SW_GAP) + SW_GAP
+    local LABEL_W = UI_INNER - 6 * (SW_W + SW_GAP) + SW_GAP
     local SQUARE = "Interface\\Buttons\\WHITE8X8"
     local swatches = {}
     local function gradient(t, a, c)
@@ -456,19 +456,6 @@ local function buildPanel()
             gradient(t, a, c)
         end
     end
-    local function stripes(set)
-        return function(sw)
-            local list = QF.MIXES[set]
-            local w = (SW_W - 2) / #list
-            for i, key in ipairs(list) do
-                local t = sw:CreateTexture(nil, "ARTWORK")
-                t:SetPoint("TOPLEFT", 1 + (i - 1) * w, -1)
-                t:SetSize(w, SW_H - 2)
-                t:SetTexture(SQUARE)
-                gradient(t, QF.PALETTES[key][1], QF.PALETTES[key][2])
-            end
-        end
-    end
     local function label(text)
         local fl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fl:SetPoint("TOPLEFT", UI_PAD, y - 1)
@@ -500,9 +487,8 @@ local function buildPanel()
     y = y - ROW_H
     for _, set in ipairs(QF.ORDER) do
         label(QF.FAMILY_NAMES[set] or set)
-        swatch(LABEL_W, set, stripes(set))
         for i, key in ipairs(QF.MIXES[set]) do
-            swatch(LABEL_W + i * (SW_W + SW_GAP), key, onePair(QF.PALETTES[key][1], QF.PALETTES[key][2]))
+            swatch(LABEL_W + (i - 1) * (SW_W + SW_GAP), key, onePair(QF.PALETTES[key][1], QF.PALETTES[key][2]))
         end
         y = y - ROW_H
     end
