@@ -2,10 +2,11 @@
 ## Title: |cffcca3ffQuiet Frame|r
 ## Notes: Hides your name and level on the player frame, and your pet's name. Target and focus stay untouched.
 ## Notes-deDE: Blendet Namen und Stufe am Spielerrahmen sowie den Namen deines Begleiters aus. Ziel und Fokus bleiben unverändert.
-## Version: 1.0.1
+## Version: 1.1.0
 ## Author: Ron
 ## X-License: MIT
 ## X-Category: Interface Enhancements
+## SavedVariables: QuietFrameDB
 ## IconTexture: Interface\AddOns\QuietFrame\Icon
 
 QuietFrame.lua
