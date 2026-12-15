@@ -1,4 +1,4 @@
--- Quiet Frame: hides your name and level (with the round badge behind the
+-- Frame Trim: hides your name and level (with the round badge behind the
 -- level) on the player frame, and your pet's name. Optionally shows the
 -- target's threat as a small colored bar with the % below the target frame
 -- and hides the default threat box. Nothing else is changed.
@@ -7,7 +7,7 @@ local _, QF = ...
 local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
     shadow = true, color = "status", bright = 1 }
 local function opt(k)
-    local db = QuietFrameDB
+    local db = FrameTrimDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
     return db[k]
 end
@@ -94,7 +94,7 @@ end
 local function placeBar()
     if not bar then return end
     bar:ClearAllPoints()
-    local p = QuietFrameDB and QuietFrameDB.pos
+    local p = FrameTrimDB and FrameTrimDB.pos
     if p then
         bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
     else
@@ -126,7 +126,7 @@ end
 
 local function buildBar()
     if bar or not TargetFrame then return end
-    bar = CreateFrame("StatusBar", "QuietFrameThreatBar", UIParent)
+    bar = CreateFrame("StatusBar", "FrameTrimThreatBar", UIParent)
     bar:SetFrameStrata("MEDIUM")
     bar:SetMinMaxValues(0, 100)
     bar:SetMovable(true)
@@ -136,7 +136,7 @@ local function buildBar()
     bar:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local p, _, rp, x, y = self:GetPoint()
-        QuietFrameDB.pos = { p, rp, x, y }
+        FrameTrimDB.pos = { p, rp, x, y }
     end)
     bar.shadow2 = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
     bar.shadow2:SetColorTexture(0, 0, 0, 0.18)
@@ -205,15 +205,15 @@ end
 
 -- Options -------------------------------------------------------------------
 local function setOpt(k, v)
-    QuietFrameDB = QuietFrameDB or {}
-    QuietFrameDB[k] = v
+    FrameTrimDB = FrameTrimDB or {}
+    FrameTrimDB[k] = v
     applyNumBox()
     refreshBar()
 end
 
 local function buildOptions()
     -- The settings window (/qf): movable, Esc closes it.
-    local panel = CreateFrame("Frame", "QuietFrameOptions", UIParent, "BackdropTemplate")
+    local panel = CreateFrame("Frame", "FrameTrimOptions", UIParent, "BackdropTemplate")
     panel:SetSize(420, 470)
     panel:SetPoint("CENTER", 0, 40)
     panel:SetFrameStrata("DIALOG")
@@ -227,16 +227,16 @@ local function buildOptions()
     panel:SetBackdropColor(0.07, 0.07, 0.09, 0.96)
     panel:SetBackdropBorderColor(0.8, 0.64, 1, 0.8)
     panel:Hide()
-    tinsert(UISpecialFrames, "QuietFrameOptions")
+    tinsert(UISpecialFrames, "FrameTrimOptions")
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("|cffcca3ffQuiet Frame|r")
+    title:SetText("|cffcca3ffFrame Trim|r")
     local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     sub:SetPoint("LEFT", title, "RIGHT", 10, 0)
     sub:SetText("Drag to move, Esc to close")
     local x = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
     x:SetPoint("TOPRIGHT", 0, 0)
-    QuietFrame_Window = panel
+    FrameTrim_Window = panel
     local widgets, y = {}, -48
     local function refresh() for _, w in ipairs(widgets) do w() end end
     panel:SetScript("OnShow", refresh)
@@ -276,7 +276,7 @@ local function buildOptions()
     check("Lock the bar (untick to drag it; a sample bar is shown meanwhile)", "locked")
     local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     reset:SetSize(140, 22) reset:SetText("Reset position") reset:SetPoint("TOPLEFT", 20, y)
-    reset:SetScript("OnClick", function() QuietFrameDB.pos = nil placeBar() end)
+    reset:SetScript("OnClick", function() FrameTrimDB.pos = nil placeBar() end)
     y = y - 34
     stepper("Width", "width", 5, 60, 260, function(v) return v end)
     stepper("Height", "height", 1, 6, 30, function(v) return v end)
@@ -302,12 +302,12 @@ local function buildOptions()
 
     -- The AddOns list entry: a short page with a button that opens the window.
     local stub = CreateFrame("Frame")
-    stub.name = "Quiet Frame"
+    stub.name = "Frame Trim"
     local st = stub:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     st:SetPoint("TOPLEFT", 16, -16)
-    st:SetText("|cffcca3ffQuiet Frame|r")
+    st:SetText("|cffcca3ffFrame Trim|r")
     local open = CreateFrame("Button", nil, stub, "UIPanelButtonTemplate")
-    open:SetSize(200, 26) open:SetText("Open settings (/qf)") open:SetPoint("TOPLEFT", 16, -50)
+    open:SetSize(200, 26) open:SetText("Open settings (/ft)") open:SetPoint("TOPLEFT", 16, -50)
     open:SetScript("OnClick", function()
         if HideUIPanel and SettingsPanel then HideUIPanel(SettingsPanel) end
         panel:Show()
@@ -320,15 +320,17 @@ local function buildOptions()
     end
 end
 
-SLASH_QUIETFRAME1 = "/quietframe"
-SLASH_QUIETFRAME2 = "/qf"
-SlashCmdList.QUIETFRAME = function()
-    local w = QuietFrame_Window
+SLASH_FRAMETRIM1 = "/frametrim"
+SLASH_FRAMETRIM2 = "/ft"
+SLASH_FRAMETRIM3 = "/qf"
+SlashCmdList.FRAMETRIM = function()
+    local w = FrameTrim_Window
     if w then w:SetShown(not w:IsShown()) end
 end
 
 local function setup()
-    QuietFrameDB = QuietFrameDB or {}
+    -- Settings from the old name (Quiet Frame) carry over.
+    if not FrameTrimDB then FrameTrimDB = QuietFrameDB or {} end
     keepHidden(PlayerName)
     keepHidden(PlayerLevelText)
     keepHidden(PetName)

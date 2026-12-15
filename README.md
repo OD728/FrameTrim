@@ -1,4 +1,4 @@
-# Quiet Frame
+# Frame Trim
 
 <img src="art/icon.png" width="64" align="right">
 
@@ -9,11 +9,11 @@
 - Stays hidden after level-ups, zoning and UI themes that recolor the frame.
 - Nothing else changes: target and focus keep their names and levels.
 
-![Quiet Frame in game](art/screenshot.png)
+![Frame Trim in game](art/screenshot.png)
 
 ## Install
 
-Copy this repository's files into a folder named `QuietFrame` inside
+Copy this repository's files into a folder named `FrameTrim` inside
 `World of Warcraft\_forever_\Interface\AddOns\`.
 
 ## Options
