@@ -5,7 +5,7 @@
 
 local _, QF = ...
 local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
-    shadow = true, hideName = true, hideLevel = true, hidePet = true, fadePlayer = false, fadeAlpha = 0.2, fadeTarget = true, fadeHurt = true, hideTName = false, hideTLevel = false, color = "status", bright = 1 }
+    shadow = true, hideName = true, hideLevel = true, hidePet = true, fadePlayer = false, fadeAlpha = 0.2, fadeTarget = true, fadeHurt = true, tab = "frames", hideTName = false, hideTLevel = false, color = "status", bright = 1 }
 local applyFade
 local function opt(k)
     local db = FrameTrimDB
@@ -334,21 +334,43 @@ local function buildPanel()
     local widgets = {}
     local function refreshWidgets() for _, w in ipairs(widgets) do w() end end
 
-    local y = -(UI_PAD + 32 + 10)
+    -- Three tabs keep the window small; each page has its own top-down cursor.
+    local TAB_Y, PAGE_Y = -(UI_PAD + 32 + 8), -(UI_PAD + 32 + 8 + 30)
+    local pages, tabBtns, heights, cur, y = {}, {}, {}, nil, 0
+    local function showPage(name)
+        for n, p in pairs(pages) do p:SetShown(n == name) end
+        for n, b in pairs(tabBtns) do
+            b.label:SetTextColor(n == name and UI_ACCENT[1] or 1, n == name and UI_ACCENT[2] or 1, n == name and UI_ACCENT[3] or 1)
+        end
+        FrameTrimDB.tab = name
+    end
+    local function newPage(name, label, xo, w)
+        local p = CreateFrame("Frame", nil, cur)
+        p:SetPoint("TOPLEFT", 0, PAGE_Y)
+        p:SetPoint("BOTTOMRIGHT", 0, 0)
+        pages[name] = p
+        local b = uiButton(cur, label, w)
+        b.label:SetJustifyH("CENTER")
+        b:SetPoint("TOPLEFT", UI_PAD + xo, TAB_Y)
+        b:SetScript("OnClick", function() showPage(name) end)
+        tabBtns[name] = b
+        cur, y = p, 0
+    end
+    local function endPage(name) heights[name] = -y end
     local function head(text)
         y = y - 6
-        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        local fs = cur:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         fs:SetPoint("TOPLEFT", UI_PAD, y)
         fs:SetText(text)
-        local rule = f:CreateTexture(nil, "BORDER")
+        local rule = cur:CreateTexture(nil, "BORDER")
         rule:SetHeight(1)
         rule:SetColorTexture(UI_EDGE[1], UI_EDGE[2], UI_EDGE[3], 0.8)
         rule:SetPoint("LEFT", fs, "RIGHT", 8, 0)
-        rule:SetPoint("RIGHT", f, "RIGHT", -UI_PAD, 0)
+        rule:SetPoint("RIGHT", cur, "RIGHT", -UI_PAD, 0)
         y = y - 22
     end
     local function row()
-        local r = CreateFrame("Frame", nil, f)
+        local r = CreateFrame("Frame", nil, cur)
         r:SetSize(UI_INNER, 24)
         r:SetPoint("TOPLEFT", UI_PAD, y)
         y = y - 28
@@ -391,6 +413,7 @@ local function buildPanel()
         widgets[#widgets + 1] = function() value:SetText(fmt(opt(key))) end
     end
 
+    newPage("frames", "Frames", 0, 100)
     head("Player frame")
     check("Hide my name", "hideName")
     check("Hide my level (and its round badge)", "hideLevel")
@@ -406,10 +429,13 @@ local function buildPanel()
     check("Hide the target's name", "hideTName")
     check("Hide the target's level", "hideTLevel")
 
+    endPage("frames")
+
+    newPage("bar", "Threat bar", 104, 100)
     head("Threat bar")
     check("Show target threat as a bar with %", "threatBar")
     check("Lock the bar (untick to drag it)", "locked")
-    local reset = uiButton(f, "Reset bar position")
+    local reset = uiButton(cur, "Reset bar position")
     reset.label:SetJustifyH("CENTER")
     reset:SetPoint("TOPLEFT", UI_PAD, y)
     reset:SetScript("OnClick", function() FrameTrimDB.pos = nil placeBar() end)
@@ -419,10 +445,13 @@ local function buildPanel()
     stepper("Border", "border", 1, 0, 4, px)
     check("Shadow", "shadow")
 
+    endPage("bar")
+
+    newPage("colors", "Colors", 208, 100)
     -- Color menu, as in Cooldown Skin: one row per set. The striped swatch gives
     -- a pair of colors per swatch.
     -- Click to pick, hover for the name; the white ring marks the current choice.
-    local current = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local current = cur:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     current:SetPoint("TOPLEFT", UI_PAD, y - 2)
     y = y - 22
     local SW_W, SW_H, SW_GAP, ROW_H = 30, 14, 4, 19
@@ -435,7 +464,7 @@ local function buildPanel()
         if not ok then t:SetVertexColor((a[1] + c[1]) / 2, (a[2] + c[2]) / 2, (a[3] + c[3]) / 2, 1) end
     end
     local function swatch(xo, key, paint)
-        local sw = CreateFrame("Button", nil, f)
+        local sw = CreateFrame("Button", nil, cur)
         sw:SetSize(SW_W, SW_H)
         sw:SetPoint("TOPLEFT", UI_PAD + xo, y)
         local ring = sw:CreateTexture(nil, "BACKGROUND")
@@ -465,7 +494,7 @@ local function buildPanel()
         end
     end
     local function label(text)
-        local fl = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local fl = cur:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fl:SetPoint("TOPLEFT", UI_PAD, y - 1)
         fl:SetWidth(LABEL_W - 4)
         fl:SetJustifyH("LEFT")
@@ -507,7 +536,7 @@ local function buildPanel()
     end
     stepper("Brightness", "bright", 0.05, 0.3, 1, pct)
 
-    local note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local note = cur:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     note:SetPoint("TOPLEFT", UI_PAD, y - 2)
     note:SetWidth(UI_INNER)
     note:SetJustifyH("LEFT")
@@ -515,7 +544,12 @@ local function buildPanel()
     note:SetText("While this window is open the bar shows a sample that sweeps up and down.")
     y = y - 30
 
-    f:SetHeight(-y + UI_PAD)
+    endPage("colors")
+
+    local tallest = 0
+    for _, h in pairs(heights) do tallest = math.max(tallest, h) end
+    f:SetHeight(-PAGE_Y + tallest + UI_PAD)
+    showPage(opt("tab") or "frames")
     f:SetScript("OnShow", function() refreshWidgets() refreshBar() end)
     f:SetScript("OnHide", function() refreshBar() end)
     if UISpecialFrames then table.insert(UISpecialFrames, f:GetName()) end
