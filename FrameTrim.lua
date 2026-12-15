@@ -364,6 +364,7 @@ local function buildOptions()
                 local s = b:CreateTexture(nil, "OVERLAY")
                 s:SetSize(40 / n, 16)
                 s:SetPoint("LEFT", (i - 1) * 40 / n, 0)
+                s:SetColorTexture(1, 1, 1, 1)
                 gradient(s, QF.PALETTES[key][1], QF.PALETTES[key][2])
             end
         end
