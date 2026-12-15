@@ -3,7 +3,7 @@
 ## 1.1.0 (renamed from Quiet Frame)
 
 - Threat on your target shows as a small bar with the % below the target frame, colored by threat status (yellow, orange, red). The default threat box is hidden.
-- The bar can be moved (unlock it in the options), has a border and shadow, and takes the same color presets as Cooldown Skin.
+- The bar can be moved (unlock it in the options), has a border and shadow, and takes the same color grid as Cooldown Skin (Catppuccin by default).
 - New settings window: /ft (or the button on the AddOns page).
 
 ## 1.0.1

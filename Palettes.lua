@@ -135,6 +135,7 @@ for _, set in ipairs(ORDER) do
 end
 
 function QF.colorName(key)
+    if MIXES[key] then return (FAMILY_NAMES[key] or key) .. " (each target)" end
     if NAMES[key] and not PAIR_SET[key] then return NAMES[key] end
     local set, word = PAIR_SET[key], key:match("_(%a+)$")
     if set and word then
@@ -143,4 +144,4 @@ function QF.colorName(key)
     return NAMES[key] or tostring(key)
 end
 
-QF.PALETTES, QF.CHOICES = PALETTES, CHOICES
+QF.PALETTES, QF.CHOICES, QF.MIXES, QF.ORDER, QF.FAMILY_NAMES = PALETTES, CHOICES, MIXES, ORDER, FAMILY_NAMES

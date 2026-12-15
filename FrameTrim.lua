@@ -5,7 +5,7 @@
 
 local _, QF = ...
 local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
-    shadow = true, color = "status", bright = 1 }
+    shadow = true, color = "catppuccin", bright = 1 }
 local function opt(k)
     local db = FrameTrimDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
@@ -70,6 +70,13 @@ end
 local function paintFill(status)
     local tex = bar:GetStatusBarTexture()
     local key = opt("color")
+    local set = QF.MIXES[key]
+    if set then
+        -- "Each target": every mob gets its own pair from the set.
+        local name, h = UnitName("target") or "", 0
+        for i = 1, #name do h = (h * 31 + name:byte(i)) % 100003 end
+        key = set[h % #set + 1]
+    end
     local pal = QF.PALETTES[key]
     if key == "class" then
         local r, g, b = classColor()
@@ -214,7 +221,7 @@ end
 local function buildOptions()
     -- The settings window (/qf): movable, Esc closes it.
     local panel = CreateFrame("Frame", "FrameTrimOptions", UIParent, "BackdropTemplate")
-    panel:SetSize(420, 470)
+    panel:SetSize(420, 640)
     panel:SetPoint("CENTER", 0, 40)
     panel:SetFrameStrata("DIALOG")
     panel:SetMovable(true)
@@ -284,21 +291,71 @@ local function buildOptions()
     stepper("Color brightness", "bright", 0.1, 0.3, 1, function(v) return format("%d%%", v * 100) end)
     check("Shadow", "shadow")
 
-    local fs = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    fs:SetPoint("TOPLEFT", 20, y - 4)
-    fs:SetText("Color (click: next, right-click: back)")
-    y = y - 26
-    local cbtn = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    cbtn:SetSize(300, 24) cbtn:SetPoint("TOPLEFT", 20, y)
-    cbtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    cbtn:SetScript("OnClick", function(_, button)
-        local list, i = QF.CHOICES, 1
-        for k, v in ipairs(list) do if v == opt("color") then i = k end end
-        i = (button == "RightButton") and ((i - 2) % #list + 1) or (i % #list + 1)
-        setOpt("color", list[i])
-        refresh()
+    -- Color grid, like Cooldown Skin's: a row per scheme; the first swatch is
+    -- "each target" (every mob gets its own pair), then the six pairs.
+    local colorTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    colorTitle:SetPoint("TOPLEFT", 20, y - 2)
+    y = y - 24
+    local swatches = {}
+    local function gradient(tex, a, c)
+        local ok = CreateColor and tex.SetGradient and pcall(tex.SetGradient, tex, "HORIZONTAL",
+            CreateColor(a[1], a[2], a[3], 1), CreateColor(c[1], c[2], c[3], 1))
+        if not ok then tex:SetColorTexture((a[1] + c[1]) / 2, (a[2] + c[2]) / 2, (a[3] + c[3]) / 2, 1) end
+    end
+    local function swatch(x, key, fill)
+        local b = CreateFrame("Button", nil, panel)
+        b:SetSize(40, 16)
+        b:SetPoint("TOPLEFT", x, y)
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetAllPoints()
+        t:SetColorTexture(1, 1, 1, 1)
+        fill(b, t)
+        b.sel = b:CreateTexture(nil, "OVERLAY")
+        b.sel:SetPoint("TOPLEFT", -2, 2) b.sel:SetPoint("BOTTOMRIGHT", 2, -2)
+        b.sel:SetColorTexture(1, 1, 1, 1)
+        b.sel:SetDrawLayer("BACKGROUND", -1)
+        b.sel:Hide()
+        b:SetScript("OnClick", function() setOpt("color", key) refresh() end)
+        b:SetScript("OnEnter", function() colorTitle:SetText("Colors: " .. QF.colorName(key)) end)
+        b:SetScript("OnLeave", function() colorTitle:SetText("Colors: " .. QF.colorName(opt("color"))) end)
+        swatches[#swatches + 1] = b
+        b.key = key
+    end
+    local function row(label, keyFirst, firstFill, list)
+        local fs = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        fs:SetPoint("TOPLEFT", 20, y - 2)
+        fs:SetText(label)
+        if keyFirst then swatch(110, keyFirst, firstFill) end
+        for i, key in ipairs(list or {}) do
+            swatch(110 + 44 * i, key, function(_, t) gradient(t, QF.PALETTES[key][1], QF.PALETTES[key][2]) end)
+        end
+        y = y - 22
+    end
+    local function striped(set)
+        return function(b)
+            local n = #set
+            for i, key in ipairs(set) do
+                local s = b:CreateTexture(nil, "OVERLAY")
+                s:SetSize(40 / n, 16)
+                s:SetPoint("LEFT", (i - 1) * 40 / n, 0)
+                gradient(s, QF.PALETTES[key][1], QF.PALETTES[key][2])
+            end
+        end
+    end
+    row("Threat status", "status", function(_, t)
+        t:SetColorTexture(1, 0.8, 0.1, 1)
     end)
-    widgets[#widgets + 1] = function() cbtn:SetText(QF.colorName(opt("color"))) end
+    row("Class", "class", function(_, t)
+        local r, g, c = classColor()
+        gradient(t, { r * 0.55, g * 0.55, c * 0.55 }, { math.min(1, r * 1.15), math.min(1, g * 1.15), math.min(1, c * 1.15) })
+    end)
+    for _, set in ipairs(QF.ORDER) do
+        row(QF.FAMILY_NAMES[set], set, striped(QF.MIXES[set]), QF.MIXES[set])
+    end
+    widgets[#widgets + 1] = function()
+        colorTitle:SetText("Colors: " .. QF.colorName(opt("color")))
+        for _, b in ipairs(swatches) do b.sel:SetShown(b.key == opt("color")) end
+    end
 
     -- The AddOns list entry: a short page with a button that opens the window.
     local stub = CreateFrame("Frame")
