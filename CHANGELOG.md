@@ -2,8 +2,8 @@
 
 ## 1.1.0
 
-- Threat on your target now shows as a colored ring around the target portrait (yellow, orange, red) with the % under it. The default threat box is hidden.
-- New options page (AddOns list or /qf) with toggles.
+- The target's threat % box moves from above the frame (under the buffs) to below it.
+- New options page (AddOns list or /qf) with a toggle.
 
 ## 1.0.1
 
