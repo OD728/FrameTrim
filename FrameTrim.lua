@@ -572,27 +572,55 @@ local function try(fn, ...)
     local ok, r = pcall(fn, ...)
     if ok and plain(r) then return r end
 end
-local function notFull(cur, max)
+-- Health/mana can be secret in combat: then "hurt" falls back to "health or mana
+-- changed in the last 3 seconds" (the regen ticks), from events.
+local healthAt, manaAt, casting = 0, 0, false
+local HURT_WINDOW = 3
+local function notFull(cur, max, changedAt)
     local c, m = try(cur, "player"), try(max, "player")
-    return c ~= nil and m ~= nil and c < m
+    if type(c) == "number" and type(m) == "number" then return c < m end
+    return GetTime() < changedAt + HURT_WINDOW
 end
 local function wantFull()
-    if try(UnitAffectingCombat, "player") then return true end
-    if try(UnitCastingInfo, "player") or try(UnitChannelInfo, "player") then return true end
+    if try(UnitAffectingCombat, "player") or casting then return true end
     if opt("fadeTarget") and UnitExists("target") then return true end
     if opt("fadeHurt") then
-        if notFull(UnitHealth, UnitHealthMax) then return true end
-        -- Rage and energy rest at their own levels, so only watch mana-like power.
-        local pt = try(UnitPowerType, "player")
-        if pt ~= nil and pt ~= 1 and pt ~= 3 and notFull(UnitPower, UnitPowerMax) then return true end
+        if notFull(UnitHealth, UnitHealthMax, healthAt) then return true end
+        -- Rage and energy rest at their own levels, so only watch mana.
+        if try(UnitPowerType, "player") == 0 and notFull(UnitPower, UnitPowerMax, manaAt) then return true end
     end
-    if PlayerFrame and PlayerFrame:IsMouseOver() then return true end
+    if PlayerFrame then
+        local ok, over = pcall(PlayerFrame.IsMouseOver, PlayerFrame)
+        if ok and over == true then return true end
+    end
     local win = FrameTrim_Window
     return win and win:IsShown() or false
 end
 
+local fadeEvents
+local function startFadeEvents()
+    if fadeEvents then return end
+    fadeEvents = CreateFrame("Frame")
+    fadeEvents:RegisterUnitEvent("UNIT_HEALTH", "player")
+    fadeEvents:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
+    for _, e in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START" }) do
+        fadeEvents:RegisterUnitEvent(e, "player")
+    end
+    for _, e in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
+        "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_SUCCEEDED" }) do
+        fadeEvents:RegisterUnitEvent(e, "player")
+    end
+    fadeEvents:SetScript("OnEvent", function(_, event, _, _, _)
+        if event == "UNIT_HEALTH" then healthAt = GetTime()
+        elseif event == "UNIT_POWER_UPDATE" then manaAt = GetTime()
+        elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" then casting = true
+        elseif event ~= "UNIT_SPELLCAST_SUCCEEDED" then casting = false end
+    end)
+end
+
 function applyFade()
     if not PlayerFrame then return end
+    startFadeEvents()
     if not fader then
         fader = CreateFrame("Frame")
         local t = 0
@@ -600,6 +628,8 @@ function applyFade()
             t = t + dt
             if opt("fadePlayer") then
                 local goal = wantFull() and 1 or opt("fadeAlpha")
+                local cur = try(PlayerFrame.GetAlpha, PlayerFrame)
+                if cur and math.abs(cur - fadeNow) > 0.01 then PlayerFrame:SetAlpha(fadeNow) end
                 if fadeNow ~= goal then
                     -- Fade in quickly, out slowly.
                     local step = dt * (goal > fadeNow and 4 or 1.2)
