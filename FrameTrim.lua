@@ -345,11 +345,11 @@ local function buildPanel()
         FrameTrimDB.tab = name
     end
     local function newPage(name, label, xo, w)
-        local p = CreateFrame("Frame", nil, cur)
+        local p = CreateFrame("Frame", nil, f)
         p:SetPoint("TOPLEFT", 0, PAGE_Y)
         p:SetPoint("BOTTOMRIGHT", 0, 0)
         pages[name] = p
-        local b = uiButton(cur, label, w)
+        local b = uiButton(f, label, w)
         b.label:SetJustifyH("CENTER")
         b:SetPoint("TOPLEFT", UI_PAD + xo, TAB_Y)
         b:SetScript("OnClick", function() showPage(name) end)
