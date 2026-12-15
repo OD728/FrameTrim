@@ -565,17 +565,26 @@ SlashCmdList.FRAMETRIM = togglePanel
 -- Full opacity while in combat, with a target, hurt (health or power below full),
 -- casting, mouse over the frame, or with the settings window open.
 local fader, fadeNow = nil, 1
+-- In combat the game can hand back "secret" numbers that addon code must not
+-- compare, so every check here is guarded and a secret value counts as "no".
+local function plain(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
+local function try(fn, ...)
+    local ok, r = pcall(fn, ...)
+    if ok and plain(r) then return r end
+end
+local function notFull(cur, max)
+    local c, m = try(cur, "player"), try(max, "player")
+    return c ~= nil and m ~= nil and c < m
+end
 local function wantFull()
-    if UnitAffectingCombat("player") or UnitCastingInfo("player") or UnitChannelInfo("player") then return true end
+    if try(UnitAffectingCombat, "player") then return true end
+    if try(UnitCastingInfo, "player") or try(UnitChannelInfo, "player") then return true end
     if opt("fadeTarget") and UnitExists("target") then return true end
     if opt("fadeHurt") then
-        if UnitHealth("player") < UnitHealthMax("player") then return true end
-        local pt = UnitPowerType("player")
-        if pt == 1 or pt == 3 then
-            -- Rage and energy rest at their own levels, so only watch mana-like power.
-        elseif UnitPower("player") < UnitPowerMax("player") then
-            return true
-        end
+        if notFull(UnitHealth, UnitHealthMax) then return true end
+        -- Rage and energy rest at their own levels, so only watch mana-like power.
+        local pt = try(UnitPowerType, "player")
+        if pt ~= nil and pt ~= 1 and pt ~= 3 and notFull(UnitPower, UnitPowerMax) then return true end
     end
     if PlayerFrame and PlayerFrame:IsMouseOver() then return true end
     local win = FrameTrim_Window
