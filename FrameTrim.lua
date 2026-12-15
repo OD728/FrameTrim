@@ -5,7 +5,8 @@
 
 local _, QF = ...
 local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
-    shadow = true, hideName = true, hideLevel = true, hidePet = true, hideTName = false, hideTLevel = false, color = "status", bright = 1 }
+    shadow = true, hideName = true, hideLevel = true, hidePet = true, fadePlayer = false, fadeAlpha = 0.2, fadeTarget = true, fadeHurt = true, hideTName = false, hideTLevel = false, color = "status", bright = 1 }
+local applyFade
 local function opt(k)
     local db = FrameTrimDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
@@ -250,6 +251,7 @@ local function setOpt(k, v)
     FrameTrimDB[k] = v
     applyNumBox()
     applyHides()
+    applyFade()
     refreshBar()
 end
 
@@ -393,6 +395,12 @@ local function buildPanel()
     check("Hide my name", "hideName")
     check("Hide my level (and its round badge)", "hideLevel")
     check("Hide my pet's name", "hidePet")
+
+    head("Fade out of combat")
+    check("Fade my player frame out when not in combat", "fadePlayer")
+    stepper("Faded opacity", "fadeAlpha", 0.05, 0, 0.8, pct)
+    check("Keep it visible while I have a target", "fadeTarget")
+    check("Keep it visible while health or mana is not full", "fadeHurt")
 
     head("Target frame")
     check("Hide the target's name", "hideTName")
@@ -553,6 +561,50 @@ SLASH_FRAMETRIM2 = "/ft"
 SLASH_FRAMETRIM3 = "/qf"
 SlashCmdList.FRAMETRIM = togglePanel
 
+-- Fade the player frame out when out of combat ------------------------------
+-- Full opacity while in combat, with a target, hurt (health or power below full),
+-- casting, mouse over the frame, or with the settings window open.
+local fader, fadeNow = nil, 1
+local function wantFull()
+    if UnitAffectingCombat("player") or UnitCastingInfo("player") or UnitChannelInfo("player") then return true end
+    if opt("fadeTarget") and UnitExists("target") then return true end
+    if opt("fadeHurt") then
+        if UnitHealth("player") < UnitHealthMax("player") then return true end
+        local pt = UnitPowerType("player")
+        if pt == 1 or pt == 3 then
+            -- Rage and energy rest at their own levels, so only watch mana-like power.
+        elseif UnitPower("player") < UnitPowerMax("player") then
+            return true
+        end
+    end
+    if PlayerFrame and PlayerFrame:IsMouseOver() then return true end
+    local win = FrameTrim_Window
+    return win and win:IsShown() or false
+end
+
+function applyFade()
+    if not PlayerFrame then return end
+    if not fader then
+        fader = CreateFrame("Frame")
+        local t = 0
+        fader:SetScript("OnUpdate", function(_, dt)
+            t = t + dt
+            if opt("fadePlayer") then
+                local goal = wantFull() and 1 or opt("fadeAlpha")
+                if fadeNow ~= goal then
+                    -- Fade in quickly, out slowly.
+                    local step = dt * (goal > fadeNow and 4 or 1.2)
+                    fadeNow = goal > fadeNow and math.min(goal, fadeNow + step) or math.max(goal, fadeNow - step)
+                    PlayerFrame:SetAlpha(fadeNow)
+                end
+            elseif fadeNow ~= 1 then
+                fadeNow = 1
+                PlayerFrame:SetAlpha(1)
+            end
+        end)
+    end
+end
+
 local function setup()
     -- Settings from the old name (Quiet Frame) carry over.
     if not FrameTrimDB then FrameTrimDB = QuietFrameDB or {} end
@@ -576,6 +628,7 @@ local function setup()
     applyNumBox()
     refreshBar()
     registerSettings()
+    applyFade()
 end
 
 local f = CreateFrame("Frame")

@@ -1,5 +1,10 @@
 # Frame Trim changelog
 
+## 1.2.0
+
+- New: fade the player frame out when you are not in combat (off by default). Choose the faded opacity, and whether it stays visible while you have a target or while health or mana is not full. It always comes back in combat, when casting and when you point at it.
+- The German note in the AddOns list is up to date again.
+
 ## 1.1.0
 
 Quiet Frame is now Frame Trim. Your old settings carry over (delete the old QuietFrame folder).
