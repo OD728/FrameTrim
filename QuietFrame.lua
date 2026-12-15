@@ -29,19 +29,55 @@ local function keepHidden(region, alsoHide)
 end
 
 -- Threat on the target portrait ---------------------------------------------
-local ring, pctText, numBox
+local ring, pctText, numBox, applyNumBox
+-- Finds a child/region of the target frame by the key it is stored under
+-- (parentKey) or its global name, so it works with either frame layout.
+local function findIn(root, matcher, wantType)
+    local seen = {}
+    local function walk(obj, depth)
+        if type(obj) ~= "table" or seen[obj] or depth > 4 then return end
+        seen[obj] = true
+        for k, v in pairs(obj) do
+            if type(k) == "string" and type(v) == "table" and v.GetObjectType then
+                if matcher(k:lower()) and (not wantType or v:GetObjectType() == wantType) then
+                    return v
+                end
+                local r = walk(v, depth + 1)
+                if r then return r end
+            end
+        end
+    end
+    return walk(root, 0)
+end
+
 local function targetPortrait()
-    local c = TargetFrame and TargetFrame.TargetFrameContent
-    local m = c and c.TargetFrameContentMain
-    return (m and m.Portrait) or (c and c.Portrait) or TargetFramePortrait
+    if not TargetFrame then return end
+    -- Retail-style layout (also what mUI restyles): TargetFrameContainer.Portrait
+    local cont = TargetFrame.TargetFrameContainer
+    if cont and cont.Portrait then return cont.Portrait end
+    local p = TargetFramePortrait
+    if p and p.GetObjectType and p:GetObjectType() == "Texture" then return p end
+    return findIn(TargetFrame, function(k) return k:find("portrait", 1, true) and not k:find("mask", 1, true) end, "Texture")
+end
+
+local function findNumBox()
+    if TargetFrameNumericalThreat then return TargetFrameNumericalThreat end
+    if TargetFrame and TargetFrame.threatNumericIndicator then return TargetFrame.threatNumericIndicator end
+    return TargetFrame and findIn(TargetFrame, function(k)
+        return k:find("numericalthreat", 1, true) or k:find("threatnumeric", 1, true)
+    end)
 end
 
 local function buildThreat()
     if ring or not TargetFrame then return end
     local portrait = targetPortrait()
+    if not portrait then return end
     ring = CreateFrame("Frame", nil, TargetFrame)
     ring:SetFrameLevel(math.max(0, TargetFrame:GetFrameLevel()))
-    ring:SetAllPoints(portrait or TargetFrame)
+    local size = math.min(portrait:GetWidth(), portrait:GetHeight())
+    if not size or size < 20 or size > 100 then size = 58 end
+    ring:SetSize(size, size)
+    ring:SetPoint("CENTER", portrait, "CENTER")
     ring.tex = ring:CreateTexture(nil, "BACKGROUND", nil, -8)
     ring.tex:SetTexture("Interface\\Buttons\\WHITE8X8")
     ring.tex:SetPoint("TOPLEFT", -4, 4)
@@ -63,7 +99,9 @@ local function buildThreat()
 end
 
 local function updateThreat()
+    if not ring then buildThreat() end
     if not ring then return end
+    applyNumBox()
     local shown
     if opt("threat") and UnitExists("target") and UnitCanAttack("player", "target") then
         local isTanking, status, pct = UnitDetailedThreatSituation("player", "target")
@@ -88,14 +126,17 @@ local function updateThreat()
     end
 end
 
-local function applyNumBox()
-    numBox = numBox or TargetFrameNumericalThreat
+function applyNumBox()
+    numBox = numBox or findNumBox()
     if not numBox then return end
     if opt("threat") then
         if not numBox.qfHooked then
             numBox.qfHooked = true
             hooksecurefunc(numBox, "Show", function(self)
                 if opt("threat") then self:Hide() end
+            end)
+            hooksecurefunc(numBox, "SetShown", function(self, v)
+                if v and opt("threat") then self:Hide() end
             end)
         end
         numBox:Hide()
@@ -160,6 +201,7 @@ local function setup()
     buildThreat()
     applyNumBox()
     buildOptions()
+    if not ring then print("|cffcca3ffQuiet Frame:|r target portrait not found, threat ring disabled.") end
 end
 
 local f = CreateFrame("Frame")
