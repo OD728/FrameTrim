@@ -5,7 +5,7 @@
 
 local _, QF = ...
 local DEFAULTS = { threatBar = true, locked = true, width = 110, height = 12, border = 1,
-    shadow = true, hideName = true, hideLevel = true, hidePet = true, hideTName = false, hideTLevel = false, color = "catppuccin", bright = 1 }
+    shadow = true, hideName = true, hideLevel = true, hidePet = true, hideTName = false, hideTLevel = false, color = "status", bright = 1 }
 local function opt(k)
     local db = FrameTrimDB
     if db == nil or db[k] == nil then return DEFAULTS[k] end
@@ -477,13 +477,18 @@ local function buildPanel()
         fl:SetWordWrap(false)
         fl:SetText(text)
     end
-    label("Threat")
+    label("WoW threat")
     swatch(LABEL_W, "status", function(sw)
-        local t = sw:CreateTexture(nil, "ARTWORK")
-        t:SetPoint("TOPLEFT", 1, -1)
-        t:SetPoint("BOTTOMRIGHT", -1, 1)
-        t:SetTexture(SQUARE)
-        t:SetVertexColor(1, 0.8, 0.1, 1)
+        -- The game's own threat colors: none, gaining, close to pulling, aggro.
+        local cols = { { 0.7, 0.7, 0.7 }, { 1, 1, 0 }, { 1, 0.6, 0 }, { 1, 0, 0 } }
+        local w = (SW_W - 2) / #cols
+        for i, c in ipairs(cols) do
+            local t = sw:CreateTexture(nil, "ARTWORK")
+            t:SetPoint("TOPLEFT", 1 + (i - 1) * w, -1)
+            t:SetSize(w, SW_H - 2)
+            t:SetTexture(SQUARE)
+            t:SetVertexColor(c[1], c[2], c[3], 1)
+        end
     end)
     y = y - ROW_H
     label("Class")

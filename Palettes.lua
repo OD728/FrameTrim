@@ -112,7 +112,7 @@ local FAMILY_NAMES = { mix = "Neon", catppuccin = "Catppuccin", cyberpunk = "Cyb
 local ORDER = { "classic", "quality", "mix", "cyberpunk", "dracula", "gruvbox",
     "catppuccin", "rosepine", "kanagawa", "onedark", "tokyonight" }
 local NAMES = {
-    status = "Threat status (yellow / orange / red)", class = "Class color",
+    status = "WoW threat colors (gray, yellow, orange, red)", class = "Class color",
     neon = "Neon", toxic = "Toxic", sunset = "Sunset", void = "Void", fel = "Fel", ice = "Ice",
     cl_health = HEALTH or "Health", cl_mana = MANA or "Mana", cl_rage = RAGE or "Rage",
     cl_energy = ENERGY or "Energy", cl_cast = "Cast bar", cl_rested = "Rested",
